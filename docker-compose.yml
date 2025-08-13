@@ -1,0 +1,83 @@
+version: "3.9"
+services:
+  zookeeper:
+    image: bitnami/zookeeper:3.9
+    environment:
+      - ALLOW_ANONYMOUS_LOGIN=yes
+    ports: ["2181:2181"]
+    hostname: zookeeper
+
+  kafka:
+    image: bitnami/kafka:3.7
+    ports:
+      - "9092:9092"
+    environment:
+      - KAFKA_ENABLE_KRAFT=no
+      - KAFKA_CFG_ZOOKEEPER_CONNECT=zookeeper:2181
+      - ALLOW_PLAINTEXT_LISTENER=yes
+      - KAFKA_CFG_LISTENERS=PLAINTEXT://:9092
+      - KAFKA_CFG_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092
+    depends_on: [zookeeper]
+    hostname: kafka
+
+  mongodb:
+    image: mongo:7
+    ports: ["27017:27017"]
+    volumes:
+      - mongo_data:/data/db
+    hostname: mongodb
+
+  faiss-service:
+    build: ./faiss-service
+    ports: ["8003:8003"]
+    hostname: faiss-service
+
+  registration-service:
+    build: ./registration-service
+    environment:
+      - KAFKA_BOOTSTRAP=kafka:9092
+      - KAFKA_REGISTRATION_TOPIC=registrations
+    depends_on: [kafka]
+    restart: unless-stopped
+    ports: ["8001:8001"]
+    hostname: registration-service
+
+  inventory-api:
+    build: ./inventory-api
+    environment:
+      - KAFKA_BOOTSTRAP=kafka:9092
+      - KAFKA_REGISTRATION_TOPIC=registrations
+      - KAFKA_NOTIFICATION_TOPIC=inventory_changes
+      - MONGO_URL=mongodb://mongodb:27017
+      - FAISS_URL=http://faiss-service:8003
+    depends_on: [kafka, mongodb, faiss-service]
+    restart: unless-stopped
+    ports: ["8002:8002"]
+    hostname: inventory-api
+
+  notification-service:
+    build: ./notification-service
+    environment:
+      - KAFKA_BOOTSTRAP=kafka:9092
+      - KAFKA_NOTIFICATION_TOPIC=inventory_changes
+      - FAISS_URL=http://faiss-service:8003
+    depends_on: [kafka, faiss-service]
+    ports: ["8004:8004"]
+    hostname: notification-service
+
+  registration-ui:
+    build: ./registration-ui
+    environment:
+      - VITE_REGISTRATION_SERVICE_URL=http://registration-service:8001
+    depends_on: [registration-service]
+    ports: ["5173:4173"]
+
+  inventory-ui:
+    build: ./inventory-ui
+    environment:
+      - VITE_INVENTORY_API_URL=http://inventory-api:8002
+    depends_on: [inventory-api]
+    ports: ["5174:4173"]
+
+volumes:
+  mongo_data:

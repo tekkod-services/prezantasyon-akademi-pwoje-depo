@@ -1,0 +1,18 @@
+
+# Node
+node_modules
+dist
+.vite
+.vscode
+
+# Python
+__pycache__/
+*.pyc
+.venv
+.env
+
+# OS
+.DS_Store
+
+# Misc
+coverage
